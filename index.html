@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Talk to Mayo</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<meta name="description" content="Mayo lives in your phone. Say something to her.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{"imports":{"three":"./vendor/three.module.min.js","@pixiv/three-vrm":"./vendor/three-vrm.module.min.js"}}
+</script>
+</head>
+<body>
+<main>
+  <section id="stage" aria-label="Mayo, in 3D">
+    <canvas id="view" tabindex="0" role="img" aria-label="Mayo, a girl with short black hair and round glasses. Arrow keys turn her, plus and minus zoom."></canvas>
+    <p id="hint">Swipe to turn her. Tap her. Pinch or scroll to get closer.</p>
+    <p id="loading" role="status">Waking Mayo up… <span id="pct">0%</span></p>
+  </section>
+  <section id="chat" aria-label="Chat with Mayo">
+    <h1>Mayo</h1>
+    <div id="log" role="log" aria-live="polite" tabindex="0"></div>
+    <div id="ideas"></div>
+    <form id="form">
+      <label for="text" class="hidden">Message to Mayo</label>
+      <input id="text" type="text" maxlength="300" autocomplete="off" enterkeyhint="send" placeholder="Say something to Mayo">
+      <button id="send" type="submit">Send</button>
+    </form>
+  </section>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>

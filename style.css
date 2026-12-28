@@ -1,0 +1,50 @@
+/* Everything is white for now. Change these five lines when the colours are decided. */
+:root {
+  --page: #fff;
+  --box: #fff;
+  --ink: #111;
+  --soft-ink: #666;
+  --line: #d9d9d9;
+  color-scheme: light;
+}
+* { box-sizing: border-box; min-width: 0; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--page); color: var(--ink); font: 17px/1.5 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; overflow: hidden; }
+main { height: 100dvh; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(340px, 1fr); max-width: 1500px; margin: auto; }
+#stage { position: relative; overflow: hidden; }
+#view { position: absolute; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; transition: opacity .6s; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+#view.turning { cursor: grabbing; }
+#view:focus:not(:focus-visible) { outline: none; }
+#hint { position: absolute; left: 0; right: 0; bottom: 10px; margin: 0; text-align: center; font-size: 13px; color: var(--soft-ink); pointer-events: none; }
+#view.ready { opacity: 1; }
+#loading { position: absolute; inset: 0; margin: 0; display: grid; place-content: center; text-align: center; padding: 24px; color: var(--soft-ink); }
+#loading[hidden] { display: none; }
+#chat { display: flex; flex-direction: column; padding: 32px 40px 20px 16px; min-height: 0; }
+h1 { margin: 0 0 12px; font-size: 40px; line-height: 1.05; font-weight: 700; letter-spacing: -.02em; }
+#log { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; padding: 8px 4px 16px 0; overscroll-behavior: contain; }
+#log > :first-child { margin-top: auto; }
+.msg { margin: 0; max-width: 34ch; overflow-wrap: anywhere; white-space: pre-wrap; }
+.mayo { font-size: 20px; line-height: 1.4; }
+.you { align-self: flex-end; border: 1px solid var(--line); border-radius: 18px 18px 4px 18px; padding: 8px 14px; background: var(--box); }
+.typing { color: var(--soft-ink); }
+#ideas { display: flex; flex-wrap: wrap; gap: 8px; padding-bottom: 14px; }
+button, input { font: inherit; color: inherit; min-height: 48px; border: 1px solid var(--line); background: var(--box); border-radius: 24px; }
+button { cursor: pointer; padding: 0 18px; }
+button:hover { border-color: var(--ink); }
+#ideas button { min-height: 44px; font-size: 15px; }
+#send { font-weight: 600; border-color: var(--ink); }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+form { display: flex; gap: 8px; }
+input { flex: 1; padding: 0 18px; }
+input::placeholder { color: var(--soft-ink); opacity: 1; }
+.hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (max-width: 760px) {
+  main { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1.7fr) minmax(0, 1fr); }
+  #chat { padding: 0 16px max(10px, env(safe-area-inset-bottom)); }
+  h1 { position: absolute; top: 14px; left: 16px; font-size: 28px; z-index: 1; }
+  #log { gap: 10px; padding-bottom: 10px; }
+  .mayo { font-size: 18px; }
+  #ideas { flex-wrap: nowrap; overflow-x: auto; margin-inline: -16px; padding: 2px 16px 10px; scrollbar-width: none; }
+  #ideas button { flex: none; }
+}
+@media (prefers-reduced-motion: reduce) { #view { transition: none; } }
