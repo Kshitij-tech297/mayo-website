@@ -2,8 +2,16 @@
 import * as THREE from "three";
 import { GLTFLoader } from "./vendor/loaders/GLTFLoader.js";
 import { VRMLoaderPlugin, VRMUtils } from "@pixiv/three-vrm";
+import { ride, darkness, mood, candlelit } from "./tour.js";
 
-const FILE = "mayo/mayo-web.vrm";
+const FILE = "mayo/mayo-web.vrm", ROOM = "room/room.glb", ROOM_PICTURE = "room/room.webp";
+/* the opening: she starts close up, waits, then the camera moves back */
+const FLIGHT = .3;            // the first 30 % of the scrolling is the walk into her house, the rest is the ride through her room
+export const FLIGHT_END = () => FLIGHT + .02;                              // where the ride through the room begins (0 to 1)
+const REST = .42;              // how close she stands while you talk: 0 = whole body, 1 = only her face
+const OPEN_WAIT = 2;          // seconds she stays close after the page opens
+const OPEN_SPEED = 1.5;       // how fast the camera moves back: 1 = slow, 3 = quick
+
 const PEACH = [1, .815, .665], BODY = [1, .955, .94], KNIT = [.42, .135, .18];   // skin as in blender/mayo_look.py
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -17,16 +25,17 @@ const STANCE = {
 const CLASP = { leftUpperArm: [-.32, -.62, -1.2], leftLowerArm: [0, -1.38, 0], leftHand: [.1, 0, -.1] };
 const CROSS = { leftUpperArm: [-.3, -.7, -1.22], leftLowerArm: [0, -1.7, 0], leftHand: [0, 0, -.1] };
 const CHIN = { leftUpperArm: [-.6, -.08, -1.1], leftLowerArm: [0, -2.25, 0], leftHand: [.1, 0, .3] };
-const WAVE = { leftUpperArm: [-.55, .05, -1.05], leftLowerArm: [0, -2.2, 0], leftHand: [0, 0, .15] };
+const WAVE = { leftUpperArm: [-.55, .05, -1.05], leftLowerArm: [0, -2.2, 0], leftHand: [1, 0, .1] };            // palm towards you: from the side, the fingers look like one rude finger
 const CURL = {
   soft: { Index: .20, Middle: .36, Ring: .44, Little: .40, thumb: [.42, .34, .20] },
-  open: { Index: .05, Middle: .11, Ring: .14, Little: .12, thumb: [.14, .12, .06] },
+  open: { Index: .08, Middle: .06, Ring: .1, Little: .14, thumb: [.05, .1, .1], fan: { Index: -.08, Middle: -.01, Ring: .06, Little: .14 } },
+  rest: { Index: .42, Middle: .42, Ring: .46, Little: .48, thumb: [.42, .34, .20] },                 // no single finger sticks out
   point: { Index: 0, Middle: 1.2, Ring: 1.3, Little: 1.35, thumb: [.5, .42, .2] },
 };
 function fingers(side, kind) {
   const s = side === "left" ? 1 : -1, c = CURL[kind], o = {};
   for (const f of ["Index", "Middle", "Ring", "Little"])
-    for (const [part, k] of [["Proximal", 1], ["Intermediate", 1.1], ["Distal", .8]]) o[side + f + part] = [0, 0, -s * c[f] * k];
+    for (const [part, k] of [["Proximal", 1], ["Intermediate", 1.1], ["Distal", .8]]) o[side + f + part] = [0, part === "Proximal" ? s * (c.fan?.[f] ?? 0) : 0, -s * c[f] * k];
   ["Metacarpal", "Proximal", "Distal"].forEach((p, i) => { o[side + "Thumb" + p] = [0, s * c.thumb[i], 0]; });
   return o;
 }
@@ -36,7 +45,7 @@ const make = (left, right, L, R, head, neck, sh = 0) => ({
 });
 const POSES = {
   clasp: make(CLASP, CLASP, "soft", "soft", [.03, .03, .1], [.03, 0, .03]),
-  think: make(CROSS, CHIN, "soft", "soft", [-.04, -.08, .15], [-.03, 0, .05]),
+  think: make(CROSS, CHIN, "soft", "rest", [-.04, -.08, .15], [-.03, 0, .05]),
   wave: make(CLASP, WAVE, "soft", "open", [.02, .04, -.12], [0, 0, -.05]),
   shy: make(CLASP, CLASP, "soft", "soft", [.13, .08, .16], [.06, 0, .05], .1),
 };
@@ -131,28 +140,52 @@ function dress(scene) {
 
 function softShadow() {
   const c = document.createElement("canvas"); c.width = c.height = 128; const g = c.getContext("2d"), r = g.createRadialGradient(64, 64, 4, 64, 64, 62);
-  r.addColorStop(0, "rgba(0,0,0,.26)"); r.addColorStop(.5, "rgba(0,0,0,.09)"); r.addColorStop(1, "rgba(0,0,0,0)"); g.fillStyle = r; g.fillRect(0, 0, 128, 128);
+  r.addColorStop(0, "rgba(12,4,2,.62)"); r.addColorStop(.5, "rgba(12,4,2,.24)"); r.addColorStop(1, "rgba(12,4,2,0)"); g.fillStyle = r; g.fillRect(0, 0, 128, 128);
   return new THREE.CanvasTexture(c);
+}
+
+/* ---------- her bedroom: made by blender/web_room.py, its lamp and candle light is already painted into one picture ---------- */
+async function loadRoom(scene, renderer) {
+  const [gltf, picture] = await Promise.all([new GLTFLoader().loadAsync(ROOM), new THREE.TextureLoader().loadAsync(ROOM_PICTURE)]);
+  picture.flipY = false; picture.colorSpace = THREE.SRGBColorSpace; picture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  const paint = candlelit(new THREE.MeshBasicMaterial({ map: picture, side: THREE.DoubleSide })), top = new THREE.Group();
+  gltf.scene.traverse(o => {
+    if (!o.isMesh) return;
+    o.material = paint; const p = o.geometry.attributes.position, idx = o.geometry.index, low = [], high = [];         // the ceiling becomes its own piece, so it can be lifted off
+    for (let t = 0; t < idx.count; t += 3) { const v = [0, 1, 2].map(k => idx.getX(t + k)); (v.every(i => p.getY(i) > 2.37) ? high : low).push(...v); }
+    const g = o.geometry.clone(); g.setIndex(high); o.geometry.setIndex(low); top.add(new THREE.Mesh(g, paint));
+  });
+  scene.add(gltf.scene, top); return top;
 }
 
 /* ---------- the stage ---------- */
 export async function createMayo(canvas, onProgress) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance" });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(24, 1, .1, 20);
-  const key = new THREE.DirectionalLight(0xffffff, 1.9); key.position.set(-1, 1.8, 2.6);
-  scene.add(key, new THREE.AmbientLight(0xffffff, 1.05));
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(24, 1, .05, 20);
+  /* light: a soft warm one from the front, and the hall light from the open door behind her. The hall light throws her real shadow. */
+  const key = new THREE.DirectionalLight(0xfff1e4, 1.6); key.position.set(-1.2, 1.9, 2.4);
+  const hall = new THREE.DirectionalLight(0xffb878, 1.1); hall.position.set(1.36, 1.95, -2.52); hall.castShadow = true;
+  hall.shadow.mapSize.set(1024, 1024); hall.shadow.radius = 5; hall.shadow.blurSamples = 12; hall.shadow.bias = -.0005;
+  Object.assign(hall.shadow.camera, { left: -1.6, right: 1.6, top: 1.9, bottom: -1.9, near: .5, far: 8 });
+  const all = new THREE.AmbientLight(0xffeee2, .85); scene.add(key, hall, all);
+  const lamps = [key, hall, all].map(l => [l, l.intensity]);
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.VSMShadowMap;
+  const room = loadRoom(scene, renderer).catch(err => console.error("The room did not load", err));      // Mayo still shows without it
 
   const loader = new GLTFLoader(); loader.register(p => new VRMLoaderPlugin(p));
   const gltf = await loader.loadAsync(FILE, e => onProgress?.(e.total ? e.loaded / e.total : 0));
-  const vrm = gltf.userData.vrm;
+  const vrm = gltf.userData.vrm; let ceiling = null;
   VRMUtils.removeUnnecessaryVertices?.(gltf.scene);
-  dress(vrm.scene); scene.add(vrm.scene);
+  dress(vrm.scene); scene.add(vrm.scene); ceiling = await room;
+  vrm.scene.traverse(o => { if (o.isMesh) o.castShadow = ![o.material].flat().some(m => /Lens/.test(m.name)); });
   const sb = vrm.springBoneManager;                              // hair and skirt move softly; her body does not wobble
   if (sb) for (const j of [...sb.joints]) if (/bust/i.test(j.bone.name)) sb.deleteJoint(j);
 
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1), new THREE.MeshBasicMaterial({ map: softShadow(), transparent: true, depthWrite: false }));
-  ground.rotation.x = -Math.PI / 2; ground.position.y = -.002; ground.renderOrder = -1; scene.add(ground);
+  ground.rotation.x = -Math.PI / 2; ground.position.y = .010; scene.add(ground);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(4, 5), new THREE.ShadowMaterial({ color: 0x0c0402, opacity: .55, depthWrite: false }));
+  floor.rotation.x = -Math.PI / 2; floor.position.set(0, .012, .6); floor.receiveShadow = true; scene.add(floor);
   const feet = ["leftFoot", "rightFoot", "leftToes", "rightToes"].map(n => vrm.humanoid.getRawBoneNode(n)).filter(Boolean);
   vrm.scene.updateMatrixWorld(true); const at = o => o.getWorldPosition(new THREE.Vector3()), restY = feet.map(f => at(f).y);
 
@@ -166,7 +199,7 @@ export async function createMayo(canvas, onProgress) {
 
   /* turning: yaw = which way she faces, tilt = how high we look from, zoom 0 = whole body, 1 = face */
   const view = { yaw: 0, tilt: .05, zoom: 1, spin: 0, held: false }, want = { yaw: 0, tilt: .05, zoom: 1 };
-  /* opening: 5 seconds close up, then she steps back, looks around on her own, then rests */
+  /* opening: a moment close up, then the camera moves back, she looks around on her own, then rests */
   let introAt = Infinity, slow = 0, busyUntil = 0, sulk = 0, avoid = 0, userAim = -9, glanceAt = Infinity; const glance = { x: 0, y: 0 };
   /* a touch pushes her a little and she swings back, like a soft spring */
   const push = { x: 0, z: 0, vx: 0, vz: 0, head: 0 };
@@ -181,8 +214,8 @@ export async function createMayo(canvas, onProgress) {
     if (faceUntil && t > faceUntil) { face = "calm"; faceUntil = 0; avoid = 0; }
     applyPose(ease(5));
     if (!view.held && Math.abs(view.spin) > .02) { want.yaw += view.spin * dt; view.spin *= Math.exp(-dt * 3.5); }
-    for (const k of ["yaw", "tilt", "zoom"]) view[k] += (want[k] - view[k]) * ease(t < slow ? 1.5 : k === "zoom" ? 8 : sulk ? 4 : 16);
-    if (t > introAt) { introAt = Infinity; want.zoom = 0; slow = t + 3.5; busyUntil = t + 15; glanceAt = t + 1.2; }
+    for (const k of ["yaw", "tilt", "zoom"]) view[k] += (want[k] - view[k]) * ease(k === "zoom" ? (t < slow ? OPEN_SPEED : 8) : sulk ? 4 : 16);
+    if (t > introAt) { introAt = Infinity; want.zoom = REST; slow = t + 3.5; busyUntil = t + 15; glanceAt = t + 1.2; }
     if (t > glanceAt) {                                                 // short looks here and there; after a while only now and then
       const own = t < busyUntil, rest = !own || Math.random() < .3;
       glance.x = rest && (glance.x || own) ? 0 : (Math.random() < .5 ? -1 : 1) * (.45 + Math.random() * .5); glance.y = glance.x ? Math.random() * .7 - .45 : 0;
@@ -206,14 +239,15 @@ export async function createMayo(canvas, onProgress) {
 
     if (t > blinkAt) { blinkT = 0; blinkAt = t + 2 + Math.random() * 3.5; }
     let blink = 0; if (blinkT >= 0) { blinkT += dt; blink = Math.max(0, 1 - Math.abs(blinkT - .08) / .08); if (blinkT > .16) blinkT = -1; }
-    let shape = null;
+    let shape = null, loud = 1;
     if (speech) {
-      const i = Math.floor((t - speech.start) * speech.rate);
-      if (i >= speech.text.length) { speech.done(); speech = null; }
+      const { voice } = speech, i = voice ? Math.max(0, voice.letter() - 1) : Math.floor((t - speech.start) * speech.rate);
+      if (voice) loud = voice.spoken() ? voice.level() : .8;
+      if (voice ? voice.done() : i >= speech.text.length) { speech.done(); speech = null; }
       else { speech.onChar(i + 1); shape = MOUTHS[speech.text[i].toLowerCase()] ?? (/[a-z]/i.test(speech.text[i]) ? "keep" : null); }
     }
     const ex = vrm.expressionManager;
-    for (const k in mouth) { const want = k === shape ? .6 : shape === "keep" ? mouth[k] * .6 : 0; mouth[k] += (want - mouth[k]) * ease(20); ex.setValue(k, mouth[k]); }
+    for (const k in mouth) { const want = k === shape ? .6 * loud : shape === "keep" ? mouth[k] * .6 : 0; mouth[k] += (want - mouth[k]) * ease(20); ex.setValue(k, mouth[k]); }
     for (const k of ["happy", "angry", "sad", "relaxed", "surprised"]) {
       faceNow[k] = (faceNow[k] ?? 0) + ((FACES[face][k] ?? 0) - (faceNow[k] ?? 0)) * ease(6); ex.setValue(k, faceNow[k]);
     }
@@ -221,21 +255,63 @@ export async function createMayo(canvas, onProgress) {
     vrm.update(dt);
   }
 
+  /* the room fills the whole page; Mayo stands in the middle of the part that the chat does not cover */
+  let free = null, tour = -1; const FOV = 24, home = { from: new THREE.Vector3(), to: new THREE.Vector3(), wide: FOV };
   function frame() {
-    const z = view.zoom, mix = (a, b) => a + (b - a) * z;
-    const tall = mix(Math.max(1.96, .95 / camera.aspect), Math.max(.42, .4 / camera.aspect)), mid = mix(.79, 1.53);
-    const far = tall / 2 / Math.tan(camera.fov * Math.PI / 360), up = view.tilt;
+    const z = view.zoom, mix = (a, b) => a + (b - a) * z, w = canvas.clientWidth || 1, h = canvas.clientHeight || 1, f = free ?? { x: 0, y: 0, w, h }, aspect = f.w / f.h;
+    const tall = mix(Math.max(1.96, .95 / aspect), Math.max(.42, .4 / aspect)) * h / f.h, mid = mix(.79, 1.53);
+    const far = tall / 2 / Math.tan(FOV * Math.PI / 360), up = view.tilt;
     camera.position.set(0, mid + Math.sin(up) * far, Math.cos(up) * far); camera.lookAt(0, mid, 0);
+    if (tour >= 0) { home.from.copy(camera.position); home.to.set(0, mid, 0); ride(camera, tour, home); }
+    if (ceiling) ceiling.visible = camera.position.y < 2.3;                        // looking from above: lift the ceiling off, like a doll house
   }
   function resize() {
     const w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h) return;
-    renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); frame();
+    renderer.setSize(w, h, false); place();
   }
-  new ResizeObserver(() => { resize(); renderer.render(scene, camera); }).observe(canvas);
+  function place() {
+    const w = canvas.clientWidth || 1, h = canvas.clientHeight || 1, f = free ?? { x: 0, y: 0, w, h };
+    camera.aspect = w / h;
+    camera.setViewOffset(w, h, w / 2 - (f.x + f.w / 2), h / 2 - (f.y + f.h / 2), w, h); frame();
+  }
+  /* the opening: her room is drawn here, the pictures of her house lie on top of it (house.js), with a hole where the front door is */
+  let house = null, fall = null, goal = null, slide = null;
+  function endFall() {
+    const done = fall.onEnd; house.dispose(); house = fall = null; tour = -1; light(0); camera.fov = FOV; view.zoom = want.zoom = 1;       // ends close to her face, like the last stop
+    slide = { from: { x: 0, y: 0, w: canvas.clientWidth, h: canvas.clientHeight }, k: 0 }; done();
+  }
+  function light(dark) {
+    if (mood.dark.value > .6 && dark < .4 && fall) { face = "surprised"; faceUntil = time + 2.5; blinkT = 0; }                            // the light is back: oh, you
+    mood.dark.value = dark; mood.flame.value = calm ? 1 : .92 + .06 * Math.sin(time * 9) + .05 * Math.sin(time * 23.7); for (const [l, full] of lamps) l.intensity = full * (1 - .97 * dark);
+    ground.visible = floor.visible = dark < .7;
+  }
+  function draw(dt) {
+    const w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h) return;
+    if (slide) {                                                      // she moves over to make space for the chat
+      slide.k = Math.min(1, slide.k + dt / (calm ? .01 : 1.1)); const k = 1 - (1 - slide.k) ** 3, to = goal ?? slide.from;
+      free = Object.fromEntries(["x", "y", "w", "h"].map(a => [a, slide.from[a] + (to[a] - slide.from[a]) * k])); if (slide.k >= 1) slide = null; place();
+    }
+    if (!house) { renderer.render(scene, camera); return; }
+    fall.t += dt; fall.p += (fall.want - fall.p) * (1 - Math.exp(-dt * 7));
+    if (fall.p > .985) { endFall(); place(); renderer.render(scene, camera); return; }
+    const fly = Math.min(1, fall.p / FLIGHT), q = (fall.p - FLIGHT - .02) / (1 - FLIGHT - .02); light(q > 0 ? darkness(q) : 0);
+    if (fly >= 1) {                                                   // through the door: from here on the camera rides through the room
+      tour = Math.max(0, q); want.zoom = view.zoom = q > .5 ? 1 : 0; free = null; place(); house.hide(true); renderer.render(scene, camera); return;
+    }
+    house.hide(false); if (tour >= 0) { tour = -1; camera.fov = FOV; } want.zoom = view.zoom = 0;                      // she stands in the doorway, full body
+    const b = house.update(fly, fall.t, dt, w, h, aim, calm), bw = Math.min(w, b.x1 - b.x0), bh = Math.min(h, b.y1 - b.y0), into = Math.min(1, Math.max(0, (fly - .55) / .4));
+    const cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2; free = { x: cx + (w / 2 - cx) * into - bw / 2, y: cy + (h / 2 - cy) * into - bh / 2, w: bw, h: bh }; place();
+    const x0 = Math.max(0, Math.floor(b.x0) - 2), y0 = Math.max(0, Math.floor(b.y0) - 2), x1 = Math.min(w, Math.ceil(b.x1) + 2), y1 = Math.min(h, Math.ceil(b.y1) + 2);
+    renderer.autoClear = false; renderer.clear();
+    if (x1 <= x0 || y1 <= y0) { renderer.autoClear = true; return; }
+    renderer.setScissorTest(true); renderer.setScissor(x0, h - y1, Math.max(1, x1 - x0), Math.max(1, y1 - y0)); renderer.render(scene, camera);      // only the part behind the open door
+    renderer.setScissorTest(false); renderer.autoClear = true;
+  }
+  new ResizeObserver(() => { resize(); draw(0); }).observe(canvas);
   resize(); applyPose(1); for (let i = 0; i < 40; i++) step(1 / 60);
-  vrm.scene.updateMatrixWorld(true); vrm.scene.position.y = -Math.min(...feet.map((f, i) => at(f).y - restY[i])); sb?.reset();
+  vrm.scene.updateMatrixWorld(true); vrm.scene.position.y = .008 - Math.min(...feet.map((f, i) => at(f).y - restY[i])); sb?.reset();
   const clock = new THREE.Clock();
-  renderer.setAnimationLoop(() => { let d = Math.min(clock.getDelta(), .25); while (d > .001) { step(Math.min(d, .05)); d -= .05; } renderer.render(scene, camera); });
+  renderer.setAnimationLoop(() => { let d = Math.min(clock.getDelta(), .25); const d0 = d; while (d > .001) { step(Math.min(d, .05)); d -= .05; } draw(d0); });
 
   /* which part of her is under the finger: [part, bone, bone, thickness in metres] */
   const PARTS = [["head", "head", null, .15], ["hand", "leftHand", "leftMiddleProximal", .06], ["hand", "rightHand", "rightMiddleProximal", .06],
@@ -256,22 +332,31 @@ export async function createMayo(canvas, onProgress) {
     return best;
   }
   return {
+    /** Tells her which part of the page is free (in pixels), so the chat never covers her. */
+    standIn(x, y, w, h) { goal = { x, y, w, h }; if (!house && !slide) { free = goal; resize(); draw(0); } },
+    /** The opening: she is inside her house at night. onEnd runs once, at the end of the ride. */
+    startFall(pictures, onEnd) { house = pictures; fall = { p: 0, want: 0, t: 0, onEnd }; draw(0); },
+    /** 0 = outside her house, 1 = inside her room */
+    scrollFall(p) { if (fall) fall.want = p; },
+    skipFall() { if (fall) endFall(); },
     lookAtPoint(x, y) { aim.x = Math.max(-1, Math.min(1, x)); aim.y = Math.max(-1, Math.min(1, y)); if (x || y) userAim = time; },
-    /** Starts the 5 second close-up. Touching the zoom or turning her ends it early. */
-    begin() { introAt = time + 5; },
+    /** Starts the opening close-up. Turning her or zooming takes over at once. With "reduce motion" on, there is no camera move. */
+    begin(wait = OPEN_WAIT) { introAt = time + (calm ? 0 : wait); if (calm) view.zoom = want.zoom = REST; },
     /** 0 = looks at you, 1 = turns her face away */
     lookAway(k) { avoid = k * .55 * (Math.random() < .5 ? -1 : 1); },
     /** Turns her back on you, or comes back. */
     turnAway(on) { if (!!sulk === on) return; sulk = on ? 1 : 0; view.spin = 0; introAt = Infinity; const full = Math.PI * 2; want.yaw = Math.round(want.yaw / full) * full + (on ? Math.PI * .9 : 0); },
     setPose(name, secs = 0) { pose = POSES[name] ? name : "clasp"; poseUntil = secs ? time + secs : 0; },
     setFace(name, secs = 5) { face = FACES[name] ? name : "calm"; faceUntil = time + secs; },
-    /** Moves her mouth through the text. onChar(n) = how many letters are out so far. */
-    say(text, onChar) { speech?.done(); return new Promise(done => { speech = { text, onChar, done: () => { onChar(text.length); done(); }, start: time, rate: 24 }; }); },
+    /** Moves her mouth through the text. onChar(n) = how many letters are out so far. voice = her recording, or null. */
+    say(text, onChar, voice = null) { speech?.done(); voice?.start(); return new Promise(done => { speech = { text, onChar, voice, done: () => { voice?.stop(); onChar(text.length); done(); }, start: time, rate: 24 }; }); },
     /* turning by hand. Never from below: the lowest view is straight on. */
+    /** Finishes the line she is saying right now. */
+    finish() { speech?.done(); speech = null; },
     hold(on) { view.held = on; if (on) view.spin = 0; },
-    turnBy(dx, dy, speed = 0) { if (introAt < Infinity) introAt = time; slow = 0; want.yaw += dx; want.tilt = Math.max(0, Math.min(1.25, want.tilt + dy)); view.spin = calm ? 0 : Math.max(-9, Math.min(9, speed)); },
-    zoomBy(d) { introAt = Infinity; glanceAt = Math.min(glanceAt, time + 6); slow = 0; want.zoom = Math.max(0, Math.min(1, want.zoom + d)); },
-    home() { view.spin = 0; introAt = Infinity; glanceAt = Math.min(glanceAt, time + 6); const full = Math.PI * 2; want.yaw = Math.round(want.yaw / full) * full; want.tilt = .05; want.zoom = 0; },
+    turnBy(dx, dy, speed = 0) { if (introAt < Infinity) introAt = time; want.yaw += dx; want.tilt = Math.max(0, Math.min(1.25, want.tilt + dy)); view.spin = calm ? 0 : Math.max(-9, Math.min(9, speed)); },
+    zoomBy(d) { introAt = Infinity; glanceAt = Math.min(glanceAt, time + 6); if (time < slow) want.zoom = view.zoom; slow = 0; want.zoom = Math.max(0, Math.min(1, want.zoom + d)); },
+    home() { view.spin = 0; introAt = Infinity; glanceAt = Math.min(glanceAt, time + 6); const full = Math.PI * 2; want.yaw = Math.round(want.yaw / full) * full; want.tilt = .05; want.zoom = REST; },
     /** She feels it at once: gets pushed away from the finger, blinks. Returns the part, or null if you missed her. */
     touch(x, y) {
       const h = partAt(x, y); if (!h) return null;
