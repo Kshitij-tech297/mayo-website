@@ -1,50 +1,141 @@
-/* Everything is white for now. Change these five lines when the colours are decided. */
+/* Colours. Change these to restyle the whole page. */
 :root {
-  --page: #fff;
-  --box: #fff;
-  --ink: #111;
-  --soft-ink: #666;
-  --line: #d9d9d9;
-  color-scheme: light;
+  --page: #160c08;                          /* behind the room, while it loads */
+  --ink: #fff4e6;                           /* text */
+  --soft-ink: #dcc0ad;                      /* small text */
+  --box: #240d12;                           /* the dialogue box */
+  --edge: #0d0406;                          /* the dark line around everything */
+  --mood: #e8b765;                          /* the coloured line: changes with her mood, see data-mood below */
+  --px: 4px;                                /* size of one "pixel" in the frames */
+  color-scheme: dark;
 }
 * { box-sizing: border-box; min-width: 0; }
 html, body { height: 100%; margin: 0; }
 body { background: var(--page); color: var(--ink); font: 17px/1.5 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; overflow: hidden; }
-main { height: 100dvh; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(340px, 1fr); max-width: 1500px; margin: auto; }
-#stage { position: relative; overflow: hidden; }
-#view { position: absolute; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; transition: opacity .6s; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+main { position: relative; height: 100dvh; }
+
+/* the room fills the page */
+#stage { position: absolute; inset: 0; overflow: hidden; }
+#view { position: absolute; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; transition: opacity .8s; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+#view.ready { opacity: 1; }
+#house { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 #view.turning { cursor: grabbing; }
 #view:focus:not(:focus-visible) { outline: none; }
-#hint { position: absolute; left: 0; right: 0; bottom: 10px; margin: 0; text-align: center; font-size: 13px; color: var(--soft-ink); pointer-events: none; }
-#view.ready { opacity: 1; }
-#loading { position: absolute; inset: 0; margin: 0; display: grid; place-content: center; text-align: center; padding: 24px; color: var(--soft-ink); }
+#hint { position: absolute; left: 24px; top: 20px; max-width: 200px; margin: 0; font-size: 15px; line-height: 1.4; color: var(--ink); text-shadow: 0 1px 3px #000, 0 0 10px #000; pointer-events: none; transition: opacity .6s; }
+.talked #hint { opacity: 0; }                                       /* gone after your first words */
+#loading { position: absolute; left: 0; top: 0; width: var(--free-w, 100%); height: var(--free-h, 100%); margin: 0; display: grid; place-content: center; text-align: center; padding: 24px; color: var(--soft-ink); }
+.outside #loading { z-index: 1; top: auto; bottom: 26px; width: 100%; height: auto; padding: 0; color: var(--ink, #fff4e6); text-shadow: 0 1px 6px #000; }      /* her house is already there: only a small line at the bottom */
 #loading[hidden] { display: none; }
-#chat { display: flex; flex-direction: column; padding: 32px 40px 20px 16px; min-height: 0; }
-h1 { margin: 0 0 12px; font-size: 40px; line-height: 1.05; font-weight: 700; letter-spacing: -.02em; }
-#log { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; padding: 8px 4px 16px 0; overscroll-behavior: contain; }
-#log > :first-child { margin-top: auto; }
-.msg { margin: 0; max-width: 34ch; overflow-wrap: anywhere; white-space: pre-wrap; }
-.mayo { font-size: 20px; line-height: 1.4; }
-.you { align-self: flex-end; border: 1px solid var(--line); border-radius: 18px 18px 4px 18px; padding: 8px 14px; background: var(--box); }
-.typing { color: var(--soft-ink); }
-#ideas { display: flex; flex-wrap: wrap; gap: 8px; padding-bottom: 14px; }
-button, input { font: inherit; color: inherit; min-height: 48px; border: 1px solid var(--line); background: var(--box); border-radius: 24px; }
-button { cursor: pointer; padding: 0 18px; }
-button:hover { border-color: var(--ink); }
-#ideas button { min-height: 44px; font-size: 15px; }
-#send { font-weight: 600; border-color: var(--ink); }
-:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-form { display: flex; gap: 8px; }
-input { flex: 1; padding: 0 18px; }
-input::placeholder { color: var(--soft-ink); opacity: 1; }
-.hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-@media (max-width: 760px) {
-  main { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1.7fr) minmax(0, 1fr); }
-  #chat { padding: 0 16px max(10px, env(safe-area-inset-bottom)); }
-  h1 { position: absolute; top: 14px; left: 16px; font-size: 28px; z-index: 1; }
-  #log { gap: 10px; padding-bottom: 10px; }
-  .mayo { font-size: 18px; }
-  #ideas { flex-wrap: nowrap; overflow-x: auto; margin-inline: -16px; padding: 2px 16px 10px; scrollbar-width: none; }
-  #ideas button { flex: none; }
+
+/* the dialogue box, like in a story game. The frame is made of stepped shadows, so its corners look like pixels. */
+#chat, #ideas button, #skip, #sound, #send, #name, #past, #book { --line: var(--mood);
+  box-shadow: 0 calc(-1 * var(--px)) var(--line), 0 var(--px) var(--line), calc(-1 * var(--px)) 0 var(--line), var(--px) 0 var(--line),
+    calc(-1 * var(--px)) calc(-1 * var(--px)) var(--edge), var(--px) calc(-1 * var(--px)) var(--edge), calc(-1 * var(--px)) var(--px) var(--edge), var(--px) var(--px) var(--edge),
+    0 calc(-2 * var(--px)) var(--edge), 0 calc(2 * var(--px)) var(--edge), calc(-2 * var(--px)) 0 var(--edge), calc(2 * var(--px)) 0 var(--edge); }
+#chat {
+  position: absolute; left: max(32px, 50vw - 540px); right: max(32px, 50vw - 540px); bottom: 32px; padding: 34px 34px 22px;
+  background: radial-gradient(rgba(255, 214, 180, .05) 1px, transparent 1.5px) 0 0 / 8px 8px, linear-gradient(#321219, var(--box) 45%, #1a090d);
 }
-@media (prefers-reduced-motion: reduce) { #view { transition: none; } }
+#chat[data-mood="annoyed"]   { --mood: #e2493f; }
+#chat[data-mood="happy"]     { --mood: #ffc94d; }
+#chat[data-mood="shy"]       { --mood: #ff8fa8; }
+#chat[data-mood="sad"]       { --mood: #7fa3d9; }
+#chat[data-mood="surprised"] { --mood: #ff9a4a; }
+#name { position: absolute; left: 28px; top: -28px; margin: 0; padding: 5px 18px 7px; display: flex; align-items: center; gap: 12px; background: var(--mood); color: #24090d; font: 700 30px/1.15 Georgia, "Times New Roman", serif; transition: background .3s; --line: var(--mood); }
+#mark { display: flex; } #mark svg { width: 21px; height: 21px; }
+#mark.pop { animation: pop .45s cubic-bezier(.3, 1.8, .5, 1); }
+@keyframes pop { from { transform: scale(0) rotate(-25deg); } }
+#yours { position: absolute; left: 260px; right: 150px; top: 11px; margin: 0; color: var(--soft-ink); font-size: 15px; font-style: italic; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#yours:not(:empty)::before { content: "You: "; }
+#line { margin: 8px 0 18px; height: 2.7em; overflow-y: auto; scrollbar-width: none; position: relative; font: 400 clamp(26px, 2.5vw, 34px)/1.35 Georgia, "Times New Roman", serif; text-wrap: pretty; cursor: pointer; }
+#line.middle { font-size: clamp(22px, 2vw, 27px); height: calc(2.7 * clamp(26px, 2.5vw, 34px)); }
+#line.long { font-size: 20px; height: calc(2.7 * clamp(26px, 2.5vw, 34px)); }
+.word { display: inline-block; }
+
+/* every letter arrives in her mood */
+.letter { display: inline-block; opacity: 0; }
+.letter.on { opacity: 1; animation: calm .22s ease-out; }
+@keyframes calm { from { opacity: 0; transform: translateY(.22em); } }
+[data-mood="happy"] .letter.on { animation: hop .4s cubic-bezier(.3, 1.6, .5, 1); }
+@keyframes hop { from { opacity: 0; transform: translateY(.5em); } 55% { transform: translateY(-.16em); } }
+[data-mood="annoyed"] .letter.on { animation: stamp .3s steps(5); }
+@keyframes stamp { 0% { transform: scale(1.3); } 40% { transform: translate(2px, -2px); } 60% { transform: translate(-2px, 1px); } 80% { transform: translate(1px, 1px); } }
+[data-mood="surprised"] .letter.on { animation: burst .35s cubic-bezier(.3, 1.9, .5, 1); }
+@keyframes burst { from { opacity: 0; transform: scale(2.2); } }
+[data-mood="sad"] .letter.on { animation: sink .9s ease-out; }
+@keyframes sink { from { opacity: 0; transform: translateY(-.35em); } }
+[data-mood="shy"] .letter.on { animation: calm .3s ease-out, tremble 2.2s ease-in-out calc(var(--n) * .12s) 3; }
+@keyframes tremble { 25% { transform: translateY(-2px); } 75% { transform: translateY(2px); } }
+.dots { display: inline-flex; gap: 10px; padding-top: .55em; } .dots i { width: 10px; height: 10px; background: var(--mood); animation: dot 1s steps(2) infinite; } .dots i:nth-child(2) { animation-delay: .16s; } .dots i:nth-child(3) { animation-delay: .32s; }
+@keyframes dot { 50% { transform: translateY(-8px); } }
+
+/* the opening: scroll = walk into her house */
+#fall { position: absolute; inset: 0; z-index: 3; overflow-y: scroll; overscroll-behavior: contain; scrollbar-width: none; outline: none; }
+#fall::-webkit-scrollbar { display: none; }
+.track { height: 1000dvh; }                                         /* longer = slower ride */
+.words { position: sticky; top: 0; height: 100dvh; pointer-events: none; }
+.words p { position: absolute; left: clamp(28px, 6vw, 110px); top: 50%; margin: -1.1em 0 0; font: 400 clamp(38px, 5.6vw, 92px)/1.02 Georgia, "Times New Roman", serif; letter-spacing: -.02em; text-shadow: 0 1px 3px rgba(0, 0, 0, .75), 0 2px 26px rgba(0, 0, 0, .9), 0 0 60px rgba(0, 0, 0, .6); opacity: 0; will-change: transform, opacity; }
+#scroll { position: absolute; z-index: 4; left: 0; right: 0; bottom: 26px; margin: 0; text-align: center; font-size: 16px; text-shadow: 0 1px 6px #000; pointer-events: none; transition: opacity .4s; animation: nudge 1.8s ease-in-out infinite; }
+#scroll.off { opacity: 0; }
+@keyframes nudge { 50% { transform: translateY(7px); } }
+#corner { position: absolute; z-index: 5; top: 18px; right: 20px; display: flex; gap: 20px; }                  /* Skip and the sound button */
+#sound { display: flex; align-items: center; gap: 10px; } #sound b { font-weight: 400; }
+#sound[data-on="false"] .waves, #sound[data-on="true"] .cross { display: none; }
+#fall[hidden], #scroll[hidden], #skip[hidden] { display: none; }
+#chat { transition: transform .9s cubic-bezier(.16, 1, .3, 1), opacity .4s, visibility 0s; }
+.falling #chat { transform: translateY(calc(100% + 60px)); opacity: 0; visibility: hidden; }
+.falling #hint { display: none; }
+
+/* your choices: beside her on a computer, inside the box on a phone */
+button, input { font: inherit; color: inherit; min-height: 48px; border: 0; border-radius: 0; }
+button { cursor: pointer; padding: 0 18px; background: #3a141b; }
+#ideas { position: absolute; right: 8px; bottom: calc(100% + 34px); width: min(330px, 34vw); display: grid; gap: 20px; }
+#ideas button { --line: #8f5a48; min-height: 50px; padding: 8px 18px; text-align: left; font-size: 18px; line-height: 1.25; transition: transform .16s, background .16s, color .16s; animation: arrive .4s cubic-bezier(.16, 1, .3, 1) backwards; }
+#ideas button:nth-child(2) { animation-delay: .07s; } #ideas button:nth-child(3) { animation-delay: .14s; } #ideas button:nth-child(4) { animation-delay: .21s; }
+@keyframes arrive { from { opacity: 0; transform: translateX(40px); } }
+#ideas button:hover, #ideas button:focus-visible { --line: var(--mood); background: var(--mood); color: #24090d; transform: translateX(-12px); }
+#ideas.off { visibility: hidden; }
+#past { position: absolute; right: 28px; top: -20px; min-height: 36px; padding: 0 14px; font-size: 15px; --line: #8f5a48; }
+#skip, #sound { --line: #8f5a48; min-height: 40px; padding: 0 14px; font-size: 15px; }
+#past:hover, #skip:hover, #sound:hover, #book button:hover { background: #5a2029; }
+form { display: flex; gap: 20px; }
+input { flex: 1; padding: 0 16px; font-size: 18px; background: rgba(0, 0, 0, .38); box-shadow: inset 0 var(--px) 0 rgba(0, 0, 0, .35), inset 0 calc(-1 * var(--px)) 0 #6b3a35; }
+input:focus { outline: none; box-shadow: inset 0 var(--px) 0 rgba(0, 0, 0, .35), inset 0 calc(-1 * var(--px)) 0 var(--mood); }
+input::placeholder { color: var(--soft-ink); opacity: 1; }
+#send { font-weight: 700; background: var(--mood); color: #24090d; transition: background .3s; }
+#send:hover { filter: brightness(1.12); }
+#send:disabled { opacity: .55; cursor: default; }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+
+/* everything you both said */
+#book { width: min(620px, calc(100vw - 48px)); height: min(640px, calc(100dvh - 64px)); padding: 26px; border: 0; color: var(--ink); background: var(--box); }
+#book[open] { display: flex; flex-direction: column; gap: 18px; }
+#book::backdrop { background: rgba(10, 3, 5, .7); }
+#log { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #8f5a48 transparent; }
+.msg { margin: 0; max-width: 44ch; overflow-wrap: anywhere; white-space: pre-wrap; }
+.mayo { font: 400 20px/1.4 Georgia, "Times New Roman", serif; }
+.you { align-self: flex-end; padding: 6px 14px; background: #47191f; }
+#book form { justify-content: flex-end; }
+.hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+/* phone */
+@media (max-width: 760px) {
+  :root { --px: 3px; }
+  #chat { left: 14px; right: 14px; bottom: max(14px, env(safe-area-inset-bottom)); padding: 26px 14px 14px; }
+  #name { left: 14px; top: -24px; font-size: 24px; padding: 4px 14px 5px; }
+  #past { right: 14px; top: -18px; min-height: 36px; font-size: 14px; }
+  #yours { position: static; min-height: 1.5em; font-size: 14px; }
+  #line, #line.middle, #line.long { height: 100px; margin: 2px 0 12px; line-height: 28px; font-size: 22px; } #line.middle { font-size: 18px; line-height: 25px; } #line.long { font-size: 16px; line-height: 20px; }
+  #ideas { position: static; width: auto; grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; gap: 15px; min-height: 111px; margin: 0 6px 20px; }
+  #ideas button { min-height: 48px; padding: 4px 10px; font-size: 15px; line-height: 1.2; }
+  #ideas button:hover, #ideas button:focus-visible { transform: none; }
+  #ideas button:nth-child(3):last-child { grid-column: 1 / -1; }
+  form { gap: 14px; } input { font-size: 16px; padding: 0 12px; } #send { margin-right: 6px; padding: 0 14px; }
+  #corner { top: 16px; right: 16px; flex-direction: column; align-items: flex-end; gap: 16px; }
+  #sound b { display: none; } #sound { min-height: 44px; }          /* only the little speaker, so the words and Mayo have space */
+  #hint { left: 14px; top: 14px; max-width: 118px; font-size: 13px; }
+  .words p { left: 22px; top: 24px; margin: 0; font-size: 38px; }
+  .words p.low { top: auto; bottom: 40px; }                         /* so it does not cover her face */
+}
+@media (max-height: 600px) and (min-width: 761px) { #ideas { gap: 16px; } #ideas button { min-height: 44px; padding-block: 4px; font-size: 16px; } #chat { padding-top: 26px; } }
+@media (prefers-reduced-motion: reduce) { #view, #chat { transition: none; } .letter.on, #ideas button, #mark.pop, .dots i { animation: none !important; } }

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>Talk to Mayo</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
-<meta name="description" content="Mayo lives in your phone. Say something to her.">
+<meta name="description" content="Visit Mayo at home. Say something to her.">
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="style.css">
 <script type="importmap">
@@ -18,16 +18,42 @@
     <p id="hint">Swipe to turn her. Tap her. Pinch or scroll to get closer.</p>
     <p id="loading" role="status">Waking Mayo up… <span id="pct">0%</span></p>
   </section>
+  <section id="fall" tabindex="0" aria-label="Opening: scroll to go into her house" hidden>
+    <div class="track">
+      <div class="words" aria-hidden="true">
+        <!-- from / to: how far you have scrolled, 0 = top, 1 = bottom -->
+        <p data-from="-1" data-to=".06">It's 2 AM.<br>She's still up.</p>
+        <p data-from=".075" data-to=".16">The door<br>is open.</p>
+        <p class="low" data-from=".29" data-to=".375">This is<br>Mayo's home.</p>
+        <p data-from=".405" data-to=".485">She never turns<br>this one off.</p>
+        <p data-from=".52" data-to=".6">The cat<br>is in charge.</p>
+        <p data-from=".635" data-to=".685">It's always<br>night in here.</p>
+        <p data-from=".745" data-to=".89">Well.<br>Almost never.</p>
+      </div>
+    </div>
+  </section>
+  <p id="scroll" hidden>Scroll to walk in</p>
+  <div id="corner">
+    <button id="skip" type="button" hidden>Skip</button>
+    <button id="sound" type="button"><svg viewBox="0 0 9 9" width="18" height="18" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="M0 3h2v3h-2zM2 2h1v5h-1zM3 1h1v7h-1z"/><path class="waves" fill="currentColor" d="M5 3h1v3h-1zM7 1h1v7h-1z"/><path class="cross" fill="currentColor" d="M5 3h1v1h-1zM7 3h1v1h-1zM6 4h1v1h-1zM5 5h1v1h-1zM7 5h1v1h-1z"/></svg><b></b></button>
+  </div>
   <section id="chat" aria-label="Chat with Mayo">
-    <h1>Mayo</h1>
-    <div id="log" role="log" aria-live="polite" tabindex="0"></div>
-    <div id="ideas"></div>
+    <h1 id="name">Mayo <span id="mark"></span></h1>
+    <button id="past" type="button">Read back</button>
+    <p id="yours"></p>
+    <p id="line" aria-hidden="true"></p>
+    <p id="say" class="hidden" role="status"></p>
+    <div id="ideas" role="group" aria-label="Things you can say"></div>
     <form id="form">
       <label for="text" class="hidden">Message to Mayo</label>
-      <input id="text" type="text" maxlength="300" autocomplete="off" enterkeyhint="send" placeholder="Say something to Mayo">
-      <button id="send" type="submit">Send</button>
+      <input id="text" type="text" maxlength="300" autocomplete="off" enterkeyhint="send" placeholder="Or say it in your own words">
+      <button id="send" type="submit">Say it</button>
     </form>
   </section>
+  <dialog id="book" aria-label="Everything you both said">
+    <div id="log" tabindex="0"></div>
+    <form method="dialog"><button>Close</button></form>
+  </dialog>
 </main>
 <script type="module" src="app.js"></script>
 </body>
