@@ -5,7 +5,7 @@ import { PERSONA } from "./persona.mjs";
 const root = fileURLToPath(new URL(".", import.meta.url)), PORT = +(process.env.PORT || 5178);
 const KEY_FILE = process.env.AI_KEY_FILE || join(root, "..", "mayo-ai-key.txt");
 const URL_ = process.env.AI_URL || "https://api.groq.com/openai/v1/chat/completions", MODEL = process.env.AI_MODEL || "openai/gpt-oss-120b";
-const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".vrm": "model/gltf-binary", ".glb": "model/gltf-binary", ".webp": "image/webp", ".mp3": "audio/mpeg" };       // nothing else is ever sent out
+const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".vrm": "model/gltf-binary", ".glb": "model/gltf-binary", ".webp": "image/webp", ".mp3": "audio/mpeg", ".svg": "image/svg+xml" };       // nothing else is ever sent out
 const FACES = ["calm", "happy", "annoyed", "sad", "surprised", "shy"], POSES = ["clasp", "think", "wave", "shy"];
 const seen = new Map();                                                 // at most 12 messages a minute from one visitor
 const tooMany = ip => { const now = Date.now(), a = (seen.get(ip) || []).filter(t => now - t < 60000); a.push(now); seen.set(ip, a); if (seen.size > 5000) seen.clear(); return a.length > 12; };

@@ -2,6 +2,7 @@
 // With a key, a real AI answers through /api/chat (see serve.mjs and persona.mjs). Touches and emergencies are always written.
 import { ANSWERS, LOST, GUESS } from "./answers.js";
 import { understand, tidy } from "./understand.js";
+import { THINGS } from "./things.js";
 const pick = (() => { const last = {}; return (id, list) => { let i; do i = Math.floor(Math.random() * list.length); while (list.length > 1 && i === last[id]); last[id] = i; return list[i]; }; })();
 const memory = { name: "" };
 const NOT_NAMES = /^(so|not|just|very|really|fine|good|ok|okay|bored|sad|tired|happy|sorry|here|back|from|a|an|the|in|on|going|your|feeling|lonely|hungry|sleepy|sick|busy|doing|also|still|trying|new|bad|great|excited|scared|sure|done|home|alive|hurt|angry|mad|confused|\w*teen|\w*ty|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|male|female|gay|single|indian)$/i;
@@ -45,6 +46,8 @@ export function touched(part, sulking) {
   if (level === 2) return { level, text: pick("again-" + part, again), face: "annoyed", pose: "clasp" };
   return { level, text: pick("touch-" + part, first), face, pose };
 }
+/** The name you told her, or "". */
+export const yourName = () => memory.name;
 export function forgive() { anger = 2; last = Date.now(); return { text: pick("back", BACK), face: "annoyed", pose: "clasp" }; }
 
 /* what the AI remembers: the last messages of this visit, kept only in this page */
@@ -57,6 +60,10 @@ export function noteTouch(part, reply) {
   remember("user", line); remember("assistant", reply.text);
 }
 remember("assistant", GREETING.text);
+/** Her first words to somebody who was here before. */
+export function welcomeBack() { const text = pick("again", ["You came back. Most people don't. That's a nice thing about you.", "I like that you came back. Don't make me say it twice.", "Hello. I was hoping it was you. I say that to everyone."]); story[0].content = lastSaid = text; return { text, face: "happy", pose: "clasp" }; }
+/** You brought her something. */
+export function given(gift) { const text = pick("gift-" + gift.name, gift.say); serious = false; lastSaid = text; remember("user", `[They gave you a small present: ${gift.name.toLowerCase()}.]`); remember("assistant", text); return { text, face: gift.face, pose: "clasp" }; }
 const TROUBLE = {
   slow: "Slow down. I only have one mouth. Give me a minute.",
   full: "I've talked too much today and my head is empty. Come back a bit later.",
@@ -75,6 +82,14 @@ export async function askMayo(message) {
   if (data.error === "nokey" || r?.status === 404) { noKey = true; return written(message); }
   if (!TROUBLE[data.error]) return written(message);                                  // server or AI not reachable: she uses her own answers
   return { text: TROUBLE[data.error], face: "sad", pose: "clasp" };
+}
+
+/** You touched something in her room. The questions you get next fit it. */
+export function roomThing(thing, special = "") {
+  const text = special || pick("thing-" + THINGS.indexOf(thing), thing.say); serious = false; guesses = [];
+  lastAnswer = byId(thing.about) ?? null; if (lastAnswer) asked.push(lastAnswer.id); lastSaid = text;
+  remember("user", `[They touched something in your room: ${thing.name.toLowerCase()}.]`); remember("assistant", text);
+  return { text, face: thing.face, pose: "clasp" };
 }
 
 /* the careful topics, also when they are misspelled */

@@ -1,7 +1,7 @@
 // Every sound on the page. Her voice is recorded (voice.js); the browser builds all the others from waves and noise.
 import { prepare } from "./voice.js";
 // Change LOUD to make something louder or softer (0 = silent).
-export const LOUD = { all: .9, words: .8, night: .5, room: .06, voice: .2, steps: .4, door: 1.1, power: .5, cat: .2, taps: .16 };
+export const LOUD = { all: .9, words: .8, night: .5, room: .06, voice: .2, steps: .4, door: 1.1, power: .5, cat: .2, taps: .16, rain: .11, scare: .5 };
 
 /* words she never recorded (your name, the time): one tiny note for every second letter. pitch in Hz, wave = sine (soft), triangle (warm) or square (sharp) */
 const VOICE = {
@@ -30,19 +30,22 @@ export function build(ctx) {
   const wood = make(1.9, d => { let t = 0; while (t < 1.8) { const k = t / 1.8, i = Math.floor(t * rate); d[i] = (Math.random() < .5 ? -1 : 1) * Math.sin(k * Math.PI) ** .6 * rand(.5, 1); t += 1 / (38 + 70 * Math.sin(k * 2.6) + rand(-9, 9)); } });             // dry wood sticks and slips: a row of tiny knocks
 
   /* what goes on all the time: night outside, a quiet room, and the cat */
-  const night = gain(0), muffle = filter("lowpass", 9000), room = gain(0), cat = gain(0); line(night, muffle, master); room.connect(master); cat.connect(master);
+  const night = gain(0), muffle = filter("lowpass", 9000), room = gain(0), cat = gain(0), rain = gain(0); line(night, muffle, master); room.connect(master); cat.connect(master);
   const wind = gain(.09), sway = node("Oscillator", { frequency: .07 }), swayBy = gain(.05); line(sway, swayBy, wind.gain); sway.start();
   play(noise, line(filter("bandpass", 420, .4), wind, night), { loop: true });
   for (const [side, speed, loud] of [[-.7, 1, .09], [.8, .93, .06], [.2, 1.07, .035]]) play(cricket, line(gain(loud), node("StereoPanner", { pan: side }), night), { loop: true, speed, offset: rand(0, 3) });
   play(noise, line(filter("lowpass", 260), gain(.35), room), { loop: true, speed: .7 });
   play(purrs, line(filter("bandpass", 260, .8), gain(2.2), cat), { loop: true });
+  play(hiss, line(filter("bandpass", 1500, .35), gain(.5), rain, master), { loop: true, speed: .8 }); play(noise, line(filter("lowpass", 700), rain), { loop: true, speed: 1.3 });
   const slide = (g, v, sec = .5) => g.gain.setTargetAtTime(v, ctx.currentTime, sec / 3);
 
+  const dread = gain(0); for (const f of [46, 49.5, 73]) { const o = node("Oscillator", { type: "triangle", frequency: f }); line(o, dread); o.start(); } line(dread, filter("lowpass", 240), master);        // a low hum while it is near
   const words = gain(LOUD.words); words.connect(master);
   return {
     master, words,
     /** outside: 1 = in the garden, 0 = in her room. nearCat 0 to 1. dark 0 to 1. */
     place(outside, nearCat, dark) { slide(night, LOUD.night * (.13 + .87 * outside)); muffle.frequency.setTargetAtTime(700 + 8300 * outside ** 2, ctx.currentTime, .2); slide(room, LOUD.room * (1 - outside) * (1 - dark), .15); slide(cat, LOUD.cat * nearCat); },
+    rain(v) { slide(rain, v ? LOUD.rain : 0, 1.6); },
     /** One letter of her voice. */
     letter(char, mood = "calm", t = ctx.currentTime) {
       const v = VOICE[mood] ?? VOICE.calm, p = v.pitch * (1 + ((char.toLowerCase().charCodeAt(0) * 7) % 9 - 4) * .018), loud = LOUD.voice * (v.wave === "square" ? .5 : v.wave === "sine" ? .9 : .8);
@@ -55,23 +58,38 @@ export function build(ctx) {
     lightsOut(t = ctx.currentTime) { note("sine", 130, 38, t, LOUD.power, .003, .5); note("sawtooth", 100, 28, t, LOUD.power * .16, .003, .8, line(filter("lowpass", 600), master)); play(hiss, line(filter("bandpass", 1800, .8), hit(t, LOUD.power * .5, .001, .03), master), { t, len: .1 }); },
     lightsOn(t = ctx.currentTime) { for (const at of [0, .09]) play(hiss, line(filter("bandpass", 2600, .9), hit(t + at, LOUD.power * .35, .001, .02), master), { t: t + at, len: .06 }); note("triangle", 240, 236, t + .1, LOUD.power * .12, .02, .5); },
     press(t = ctx.currentTime) { note("square", 520, 700, t, LOUD.taps * .3, .002, .05); note("triangle", 780, 780, t + .05, LOUD.taps * .7, .002, .09); },
+    snap(t = ctx.currentTime) { for (const at of [0, .07]) play(hiss, line(filter("bandpass", 3200, .8), hit(t + at, LOUD.taps * 2.2, .001, .03), master), { t: t + at, len: .06 }); },
+    found(t = ctx.currentTime) { [660, 880, 1320].forEach((f, i) => note("triangle", f, f, t + i * .08, LOUD.taps * .7, .004, .22)); },
+    gift(t = ctx.currentTime) { [523, 659, 784, 1047, 784, 1047, 1319].forEach((f, i) => { note("triangle", f, f, t + i * .13, LOUD.taps * 1.1, .006, .5); note("sine", f / 2, f / 2, t + i * .13, LOUD.taps * .5, .01, .5); }); },
+    thunder(t = ctx.currentTime + rand(.7, 1.6)) { for (const [at, loud] of [[0, .5], [.35, .8], [1, .5]]) play(noise, line(filter("lowpass", rand(110, 220)), hit(t + at, LOUD.power * loud * 1.6, .08, 1.9), master), { t: t + at, speed: rand(.5, .8), len: 2.4 }); },
+    pop(t = ctx.currentTime + .5) { note("sine", 90, 45, t, LOUD.taps * .5, .004, .22, muffle); for (let i = 0; i < 5; i++) play(hiss, line(filter("bandpass", rand(1500, 3000), 1), hit(t + .2 + i * rand(.03, .08), LOUD.taps * .12, .001, .02), master), { t: t + .2, len: .8, offset: rand(0, .2) }); },
+    hush(t = ctx.currentTime) { play(hiss, line(filter("bandpass", 700, .7), hit(t, LOUD.taps * 1.6, .05, .5), master), { t, len: .7 }); note("sine", 240, 95, t, LOUD.taps * .5, .03, .6); },
+    knock(t = ctx.currentTime + .5) { for (const at of [0, .55, 1.25]) { note("sine", 210, 120, t + at, LOUD.scare * .5, .002, .09); play(hiss, line(filter("bandpass", 1900, 5), hit(t + at, LOUD.scare * .5, .001, .05), master), { t: t + at, len: .1 }); } },
+    slam(t = ctx.currentTime) {
+      note("sine", 95, 34, t, LOUD.scare * 1.5, .002, .7); play(hiss, line(filter("bandpass", 2600, 3), hit(t, LOUD.scare * 1.1, .001, .22), master), { t, len: .4 });
+      for (const f of [311, 330, 467, 495, 698]) note("sawtooth", f, f * .94, t + .02, LOUD.scare * .13, .03, 1.1, line(filter("lowpass", 1700), master));
+      play(hiss, line(filter("bandpass", 900, 1.2), hit(t + .5, LOUD.scare * .35, .5, .9), master), { t: t + .5, len: .5 });
+    },
+    dread(v) { slide(dread, v * LOUD.scare * .4, 1.5); },
+    puff(t = ctx.currentTime) { play(hiss, line(filter("lowpass", 900), hit(t, LOUD.taps * 2, .03, .22), master), { t, len: .3 }); },
+    gave(t = ctx.currentTime) { [587, 880].forEach((f, i) => note("triangle", f, f * 1.01, t + i * .1, LOUD.taps * .8, .005, .25)); },
     poke(t = ctx.currentTime) { note("sine", 330, 620, t, LOUD.taps * 1.6, .004, .1); },
   };
 }
 
 /** Turns sound on and off, and decides when each sound is heard. */
-export function createSound(button) {
-  let ctx = null, s = null, on = false, was = { p: 0, dark: 0 }, now = [1, 0, 0], letters = 0, owlTimer = 0, walked = 0;
+export function createSound(...buttons) {                                // all of them do the same and always show the same
+  let ctx = null, s = null, on = false, wet = false, was = { p: 0, dark: 0 }, now = [1, 0, 0], letters = 0, owlTimer = 0, purrTimer = 0, walked = 0, lastDread = 0;
   const saved = { get() { try { return localStorage.getItem("mayo-sound"); } catch { return null; } }, set(v) { try { localStorage.setItem("mayo-sound", v); } catch {} } };
-  const label = () => { button.dataset.on = on; button.setAttribute("aria-label", on ? "Turn sound off" : "Turn sound on"); button.querySelector("b").textContent = on ? "Sound on" : ctx ? "Sound off" : "Turn on sound"; };
+  const label = () => { for (const button of buttons) { button.dataset.on = on; button.setAttribute("aria-label", on ? "Turn sound off" : "Turn sound on"); button.querySelector("b").textContent = on ? "Sound on" : ctx ? "Sound off" : "Hear her voice"; } };
   const owl = () => { clearTimeout(owlTimer); owlTimer = setTimeout(() => { if (on && !document.hidden && now[0] > .5) s.owl(); owl(); }, rand(14000, 30000)); };
   function turn(v) {
-    if (v && !ctx) { try { ctx = new AudioContext(); s = build(ctx); s.place(...now); owl(); } catch (err) { console.warn("No sound on this device", err); return; } }
+    if (v && !ctx) { try { ctx = new AudioContext(); s = build(ctx); s.place(...now); s.rain(wet); owl(); } catch (err) { console.warn("No sound on this device", err); return; } }
     on = v; if (on) ctx.resume(); s?.master.gain.setTargetAtTime(on ? LOUD.all : 0, ctx.currentTime, .06); label();
   }
-  button.addEventListener("click", () => { turn(!on); saved.set(on ? "on" : "off"); });
+  for (const button of buttons) button.addEventListener("click", () => { turn(!on); saved.set(on ? "on" : "off"); });
   /* a browser only allows sound after the visitor clicked or typed something */
-  const first = ev => { if (button.contains(ev.target)) return; removeEventListener("pointerup", first, true); removeEventListener("keydown", first, true); if (!ctx && saved.get() !== "off") turn(true); };
+  const first = ev => { if (buttons.some(b => b.contains(ev.target))) return; removeEventListener("pointerup", first, true); removeEventListener("keydown", first, true); if (!ctx && saved.get() !== "off") turn(true); };
   addEventListener("pointerup", first, true); addEventListener("keydown", first, true);
   document.addEventListener("visibilitychange", () => { if (ctx) document.hidden ? ctx.suspend() : ctx.resume(); });
   label();
@@ -92,6 +110,7 @@ export function createSound(button) {
       if (!ready()) return null;
       try { return await Promise.race([prepare(ctx, s.words, text), new Promise(r => setTimeout(r, 2500, null))]); } catch (err) { console.warn("Her voice did not load", err); return null; }
     },
-    press() { go("press"); }, poke() { go("poke"); },
+    press() { go("press"); }, knock() { go("knock"); }, slam() { go("slam"); }, dread(v) { v = Math.round(v * 10) / 10; if (v !== lastDread && ready()) { lastDread = v; s.dread(v); } }, poke() { go("poke"); }, flicker() { go("lightsOn"); }, snap() { go("snap"); }, lights(on) { go(on ? "lightsOn" : "lightsOut"); }, gift() { go("gift"); }, thunder() { go("thunder"); }, pop() { go("pop"); }, hush() { go("hush"); }, puff() { go("puff"); }, gave() { go("gave"); }, rain(v) { wet = v; s?.rain(v); }, found() { go("found"); },
+    purr() { if (!ready()) return; s.place(0, 1, 0); clearTimeout(purrTimer); purrTimer = setTimeout(() => s.place(...now), 3500); },
   };
 }

@@ -30,16 +30,39 @@ export function ride(camera, q, home) {
   camera.position.copy(pos); camera.lookAt(look);
 }
 /* light that can go out: everything painted gets dark, except around the candle */
-export const mood = { dark: { value: 0 }, flame: { value: 1 } };
+export const mood = { dark: { value: 0 }, flame: { value: 1 }, torch: { value: V(-999, -999, 1) }, bolt: { value: 0 } };       // torch = the flashlight: x, y, size, in pixels
+const BEAM = "float beam = dark * (1. - smoothstep(torch.z * .3, torch.z, distance(gl_FragCoord.xy, torch.xy)));";
+/** Things on her walls that only show in the dark. In the light of the flashlight (glow false), or only outside of it (glow true). */
+export function darkInk(material, glow = false) {
+  material.customProgramCacheKey = () => "darkInk" + glow;             // two different shaders: three.js must not mix them up
+  material.onBeforeCompile = s => {
+    Object.assign(s.uniforms, mood);
+    s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform float dark; uniform vec3 torch;").replace("#include <map_fragment>", `#include <map_fragment>\n${BEAM}\ndiffuseColor.a *= ${glow ? "smoothstep(.2, .6, dark) * (1. - smoothstep(0., .15, beam))" : "beam"};`);
+  };
+  return material;
+}
+/** The one outside: only a cold hint of it in the dark, everything in your flashlight or in lightning. Its eyes always shine a little. */
+export function moonlit(material) {
+  material.customProgramCacheKey = () => "moonlit";
+  material.onBeforeCompile = s => {
+    Object.assign(s.uniforms, mood);
+    s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform float dark; uniform float bolt; uniform vec3 torch;").replace("#include <map_fragment>", `#include <map_fragment>
+        ${BEAM}
+        float shine = smoothstep(.42, .8, dot(diffuseColor.rgb, vec3(.333)));
+        diffuseColor.rgb *= mix(vec3(.2, .25, .36) + shine * vec3(.75, .7, .6), vec3(1.5, 1.45, 1.35), clamp(beam + bolt, 0., 1.));`);
+  };
+  return material;
+}
 export function candlelit(material) {
   material.onBeforeCompile = s => {
     Object.assign(s.uniforms, mood);
     s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vRoom;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvRoom = (modelMatrix * vec4(position, 1.)).xyz;");
-    s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vRoom; uniform float dark; uniform float flame;")
+    s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vRoom; uniform float dark; uniform float flame; uniform float bolt; uniform vec3 torch;")
       .replace("#include <map_fragment>", `#include <map_fragment>
         float far = distance(vRoom, vec3(.65, 1.02, -1.54));
         vec3 glow = vec3(1.25, .86, .52) * flame * (exp(-far * far * 7.) * 1.1 + .16 * exp(-far * 1.6)) + vec3(.012, .012, .022);
-        diffuseColor.rgb *= mix(vec3(1.), glow, dark);`);
+        ${BEAM}
+        diffuseColor.rgb *= mix(vec3(1.), glow, dark) + vec3(1.05, .95, .78) * beam + vec3(.7, .85, 1.35) * bolt * (.45 + 2.6 * exp(-1.1 * distance(vRoom, vec3(.15, 1.3, -1.5))));`);
   };
   return material;
 }
